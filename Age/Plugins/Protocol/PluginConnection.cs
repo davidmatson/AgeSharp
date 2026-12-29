@@ -14,12 +14,19 @@ internal sealed class PluginConnection : IDisposable
     private readonly StanzaChannel _channel;
     private readonly Process? _process;
     private readonly Stream? _stdin;
+    private readonly CancellationToken _cancellation;
+    private readonly CancellationTokenRegistration _killOnCancellation;
 
     /// <summary>
     /// Production constructor: finds age-plugin-{name} on PATH, starts with --age-plugin={stateMachine}.
+    /// Cancelling ends the plugin.
     /// </summary>
-    public PluginConnection(string pluginName, string stateMachine)
+    /// <exception cref="OperationCanceledException">It was cancelled before the plugin started.</exception>
+    public PluginConnection(string pluginName, string stateMachine, CancellationToken cancellation = default)
     {
+        cancellation.ThrowIfCancellationRequested();
+        _cancellation = cancellation;
+
         // Defense in depth: the caller should already have validated the name, but this is
         // the sink that turns it into an executable path, so never launch an invalid one.
         if (!PluginNameValidator.IsValid(pluginName))
@@ -73,6 +80,21 @@ internal sealed class PluginConnection : IDisposable
             Name = $"{binaryName} stderr",
         };
         _stderrDrain.Start();
+
+        // The reads and writes of the pipes block, and only the plugin's end ends them.
+        _killOnCancellation = cancellation.Register(KillOnCancellation);
+    }
+
+    // Runs in the host's call to Cancel, which a plugin that cannot be ended must not fail.
+    private void KillOnCancellation()
+    {
+        try
+        {
+            _process!.Kill(entireProcessTree: true);
+        }
+        catch (Exception)
+        {
+        }
     }
 
     /// <summary>The stdin pipe, written through a stream that keeps no copy of what it writes.</summary>
@@ -96,8 +118,11 @@ internal sealed class PluginConnection : IDisposable
     /// stderr. When a plugin dies or misbehaves its diagnostics are the only evidence of why, and
     /// before the stderr pipe was drained they were unreachable.
     /// </summary>
+    /// <exception cref="OperationCanceledException">The plugin was cancelled, which is why it ended.</exception>
     internal AgePluginException Failure(string message, Exception? inner = null)
     {
+        _cancellation.ThrowIfCancellationRequested();
+
         // The drain runs beside this thread, so the plugin's last words may not have arrived
         // yet. Once the plugin has exited the drain is given a moment to reach the end of
         // stderr, and no longer: a background agent the plugin started may hold stderr open for
@@ -127,8 +152,9 @@ internal sealed class PluginConnection : IDisposable
     /// <summary>
     /// Test constructor: uses provided streams, no process.
     /// </summary>
-    internal PluginConnection(TextReader reader, TextWriter writer)
+    internal PluginConnection(TextReader reader, TextWriter writer, CancellationToken cancellation = default)
     {
+        _cancellation = cancellation;
         _channel = new StanzaChannel(reader, writer, peer: "plugin");
     }
 
@@ -144,8 +170,12 @@ internal sealed class PluginConnection : IDisposable
     /// with the plugin's stderr attached.
     /// </remarks>
     /// <exception cref="AgePluginException">The plugin exited or the pipe broke.</exception>
+    /// <exception cref="OperationCanceledException">The plugin was cancelled.</exception>
     public void WriteStanza(string type, string[] args, byte[] body)
     {
+        // A host may cancel while it is asked for a secret, which the plugin then must not get.
+        _cancellation.ThrowIfCancellationRequested();
+
         try
         {
             _channel.Write(type, args, body);
@@ -158,6 +188,7 @@ internal sealed class PluginConnection : IDisposable
 
     /// <summary>The plugin's next command; the plugin ending here instead is a failure.</summary>
     /// <exception cref="AgePluginException">The plugin ended, or wrote something that is not a stanza.</exception>
+    /// <exception cref="OperationCanceledException">The plugin was cancelled.</exception>
     public (string Type, string[] Args, byte[] Body) ReadNextStanza() =>
         // stderr is the only account of why the plugin died, so Failure() quotes it.
         ReadStanza() ?? throw Failure("unexpected end of plugin output");
@@ -181,6 +212,9 @@ internal sealed class PluginConnection : IDisposable
     {
         if (_process is null)
             return;
+
+        // Waits for a kill that is under way, which uses the process.
+        _killOnCancellation.Dispose();
 
         try
         {

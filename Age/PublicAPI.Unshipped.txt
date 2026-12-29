@@ -1,1 +1,2 @@
 #nullable enable
+AgeSharp.IPluginCallbacks.CancellationToken.get -> System.Threading.CancellationToken

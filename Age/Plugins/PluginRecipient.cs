@@ -67,14 +67,16 @@ public sealed class PluginRecipient : IRecipientWithLabels
     /// answer with several stanzas; every one is returned.
     /// </summary>
     /// <exception cref="AgePluginException">The plugin failed.</exception>
+    /// <exception cref="OperationCanceledException"><see cref="IPluginCallbacks.CancellationToken"/> was cancelled.</exception>
     public IReadOnlyList<Stanza> Wrap(ReadOnlySpan<byte> fileKey) =>
         WrapWithLabels(fileKey).Stanzas;
 
     /// <summary>Wraps the file key, with the labels the plugin declares for its stanzas.</summary>
     /// <exception cref="AgePluginException">The plugin failed, or declared its labels twice.</exception>
+    /// <exception cref="OperationCanceledException"><see cref="IPluginCallbacks.CancellationToken"/> was cancelled.</exception>
     public LabelledStanzas WrapWithLabels(ReadOnlySpan<byte> fileKey)
     {
-        using var conn = new PluginConnection(PluginName, "recipient-v1");
+        using var conn = new PluginConnection(PluginName, "recipient-v1", _plugins?.CancellationToken ?? default);
         return WrapWithConnection(conn, fileKey);
     }
 
@@ -86,6 +88,7 @@ public sealed class PluginRecipient : IRecipientWithLabels
 
     private void SendWrapRequest(PluginConnection conn, ReadOnlySpan<byte> fileKey)
     {
+        using var timer = PluginPrompts.WaitTimer(_plugins, PluginName);
         conn.WriteStanza(_fromIdentity ? "add-identity" : "add-recipient", [_encoding], []);
 
         // Named, not inlined: an argument-position ToArray() leaves no reference to clear it by.

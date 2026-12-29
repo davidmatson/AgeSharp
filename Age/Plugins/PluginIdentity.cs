@@ -62,11 +62,12 @@ public sealed class PluginIdentity : IIdentityWithRecipient
     /// process launch for the whole header, as the plugin protocol intends.
     /// </summary>
     /// <exception cref="AgePluginException">The plugin failed, misbehaved, or reported an internal error.</exception>
+    /// <exception cref="OperationCanceledException"><see cref="IPluginCallbacks.CancellationToken"/> was cancelled.</exception>
     public bool TryUnwrap(IReadOnlyList<Stanza> stanzas, Span<byte> fileKey)
     {
         ArgumentNullException.ThrowIfNull(stanzas);
 
-        using var conn = new PluginConnection(PluginName, "identity-v1");
+        using var conn = new PluginConnection(PluginName, "identity-v1", _plugins?.CancellationToken ?? default);
         return FileKey.Deliver(UnwrapWithConnection(conn, stanzas), fileKey);
     }
 
@@ -78,6 +79,7 @@ public sealed class PluginIdentity : IIdentityWithRecipient
 
     private void SendUnwrapRequest(PluginConnection conn, IReadOnlyList<Stanza> stanzas)
     {
+        using var timer = PluginPrompts.WaitTimer(_plugins, PluginName);
         conn.WriteStanza("add-identity", [_identity], []);
 
         // FILE_INDEX identifies the file, not the stanza: "Duplicate file indices indicate stanzas

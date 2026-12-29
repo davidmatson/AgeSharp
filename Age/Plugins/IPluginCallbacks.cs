@@ -64,4 +64,16 @@ public interface IPluginCallbacks
     void Waiting(string plugin)
     {
     }
+
+    /// <summary>
+    /// Cancels the plugin: its process is ended, with those it started, and the operation throws
+    /// an <see cref="OperationCanceledException"/> without running another plugin. It is how a
+    /// host lets the user give up on a touch that never comes, or on a plugin that hangs. None by
+    /// default.
+    /// </summary>
+    /// <remarks>
+    /// Read each time a plugin is started, so a host can give each operation a token of its own.
+    /// The token given to an asynchronous method covers its streams only, not the plugins it runs.
+    /// </remarks>
+    CancellationToken CancellationToken => default;
 }

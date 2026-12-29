@@ -315,7 +315,8 @@ public sealed class Recipients : IReadOnlyList<IRecipient>
     /// <remarks>
     /// Wrapping the file key happens before the first read, synchronously, and
     /// <paramref name="cancellationToken"/> does not interrupt it: a passphrase takes most of a
-    /// second, and a plugin as long as it needs.
+    /// second, and a plugin as long as it needs, unless
+    /// <see cref="IPluginCallbacks.CancellationToken"/> cancels it.
     /// </remarks>
     /// <exception cref="AgeException">The passphrase is empty, the recipients declare different security labels, or they write more stanzas than a header holds (1024).</exception>
     public async Task EncryptAsync(Stream plaintext, Stream ciphertext, AgeEncryptOptions? options = null, CancellationToken cancellationToken = default)
@@ -385,7 +386,8 @@ public sealed class Recipients : IReadOnlyList<IRecipient>
     /// <remarks>
     /// Wrapping the file key happens before <paramref name="writePlaintext"/> is called,
     /// synchronously, and <paramref name="cancellationToken"/> does not interrupt it: a passphrase
-    /// takes most of a second, and a plugin as long as it needs.
+    /// takes most of a second, and a plugin as long as it needs, unless
+    /// <see cref="IPluginCallbacks.CancellationToken"/> cancels it.
     /// </remarks>
     /// <exception cref="AgeException">The passphrase is empty, the recipients declare different security labels, or they write more stanzas than a header holds (1024).</exception>
     /// <exception cref="InvalidOperationException"><paramref name="writePlaintext"/> did not wait for one of its writes.</exception>

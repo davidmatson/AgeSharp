@@ -22,12 +22,17 @@ internal static class PluginPrompts
     /// </summary>
     public static (string Type, string[] Args, byte[] Body) Read(PluginConnection conn, IPluginCallbacks? plugins, string plugin)
     {
-        if (plugins is null)
-            return conn.ReadNextStanza();
-
-        using var timer = new Timer(_ => Waiting(plugins, plugin), null, WaitingAfter, Timeout.InfiniteTimeSpan);
+        using var timer = WaitTimer(plugins, plugin);
         return conn.ReadNextStanza();
     }
+
+    /// <summary>
+    /// Tells the user the plugin is waiting, once, unless it is disposed within
+    /// <see cref="WaitingAfter"/>. For a read, and for sending a request, which blocks too when a
+    /// plugin does not read it.
+    /// </summary>
+    public static Timer? WaitTimer(IPluginCallbacks? plugins, string plugin) =>
+        plugins is null ? null : new Timer(_ => Waiting(plugins, plugin), null, WaitingAfter, Timeout.InfiniteTimeSpan);
 
     // On a timer thread, where an exception would end the process: a host's failure to say the
     // plugin is waiting must not take the operation with it.

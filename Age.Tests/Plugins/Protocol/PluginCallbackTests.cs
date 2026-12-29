@@ -92,6 +92,28 @@ public class PluginCallbackTests
         Assert.Equal(["yubikey: waiting"], host.Calls);
     }
 
+    // One that hangs before it reads its input holds the request up once the pipe is full.
+    [Fact]
+    public void APluginThatDoesNotReadItsRequest_IsSaidToBeWaiting_Too()
+    {
+        var host = new Host();
+        var identity = PluginIdentity.Parse(Bech32.Encode("age-plugin-yubikey-", [1, 2, 3]).ToUpperInvariant(), host);
+        var conn = new PluginConnection(new StringReader(Reply("done")), new SlowWriter(until: host.Waited));
+        var before = PluginPrompts.WaitingAfter;
+
+        try
+        {
+            PluginPrompts.WaitingAfter = TimeSpan.FromMilliseconds(50);
+            Assert.Null(identity.UnwrapWithConnection(conn, [new Stanza("piv-p256", ["a"], [1])]));
+        }
+        finally
+        {
+            PluginPrompts.WaitingAfter = before;
+        }
+
+        Assert.Equal(["yubikey: waiting"], host.Calls);
+    }
+
     [Fact]
     public void AQuickPlugin_IsNotSaidToBeWaiting()
     {
@@ -132,6 +154,14 @@ public class PluginCallbackTests
         IPluginCallbacks host = new Silent();
 
         host.Waiting("yubikey");
+    }
+
+    [Fact]
+    public void ByDefault_NothingCancels()
+    {
+        IPluginCallbacks host = new Silent();
+
+        Assert.False(host.CancellationToken.CanBeCanceled);
     }
 
     [Fact]
@@ -216,6 +246,16 @@ public class PluginCallbackTests
         public string? RequestValue(string plugin, string prompt) => null;
         public char[]? RequestSecret(string plugin, string prompt) => null;
         public bool Confirm(string plugin, string message, string yes, string? no) => false;
+    }
+
+    // Takes nothing until the host has been told the plugin is waiting, or for ten seconds.
+    private sealed class SlowWriter(ManualResetEventSlim until) : StringWriter
+    {
+        public override void Write(string? value)
+        {
+            until.Wait(TimeSpan.FromSeconds(10));
+            base.Write(value);
+        }
     }
 
     // Holds the first line back until the host has been told the plugin is waiting, as a plugin

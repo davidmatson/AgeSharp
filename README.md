@@ -501,7 +501,9 @@ using var keys = Identities.Parse(File.ReadAllText("keys.txt"), new Prompts());
 
 Without callbacks, every request is answered as a failure, as the plugin protocol says for a
 client with no user interface; so is a callback that throws. `Waiting` is called once a plugin
-has kept the operation waiting five seconds, usually for a touch. A plugin's security labels
+has kept the operation waiting five seconds, usually for a touch. To let the user give up on it,
+return a token from `IPluginCallbacks.CancellationToken`: cancelling it ends the plugin's process, and
+the operation throws an `OperationCanceledException`. A plugin's security labels
 (`postquantum`, say) are passed on, so its stanzas mix only with recipients that declare the same.
 
 `Recipients.Parse` and `Recipients.ParseOne` refuse a plugin's recipient, with a `FormatException`,
@@ -512,9 +514,9 @@ var team = Recipients.Parse(File.ReadAllText("recipients.txt"), new Prompts());
 ```
 
 A recipient often comes from somebody else, and encrypting to a plugin's runs the program it names.
-That program is given the file key, and AgeSharp waits for it, however long it takes. go-age's
-library leaves plugins out of its recipients files too. `PluginRecipient.Parse` reads one without
-callbacks.
+That program is given the file key, and AgeSharp waits for it, however long it takes, unless
+your callbacks cancel it. go-age's library leaves plugins out of its recipients files too.
+`PluginRecipient.Parse` reads one without callbacks.
 
 ### Writing a plugin
 
@@ -621,7 +623,7 @@ passphrase or a touch, is asked only if none of those opens the file.
   allow it themselves.
 - **Cancelling** an `…Async` method ends it with an `OperationCanceledException` and leaves the output
   unfinished. It does not interrupt the work on the keys: scrypt, a plugin or a prompt runs to its end
-  first.
+  first. Only a plugin can be stopped, by the token of [its callbacks](#plugins).
 
 ### Blazor WebAssembly
 

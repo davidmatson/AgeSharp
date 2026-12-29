@@ -4,6 +4,19 @@ Each version's section here becomes its release notes; versions before 1.0.0-rc.
 [GitHub releases](https://github.com/pscheid92/AgeSharp/releases) only. What has changed on `main`
 since the last release is collected under "Unreleased".
 
+## Unreleased
+
+### Added
+
+- **Cancelling a plugin:** `IPluginCallbacks.CancellationToken` ends a plugin that hangs or waits for a
+  touch that never comes, and the operation throws an `OperationCanceledException`. There is none by
+  default, so existing callbacks need no change.
+
+### Changed
+
+- **`IPluginCallbacks.Waiting`** is also called when a plugin does not read what it is sent, which keeps
+  the operation waiting as an unanswered request does.
+
 ## 1.0.0-rc.2 — 2026-12-28
 
 Changes since 1.0.0-rc.1. The public API is the same.

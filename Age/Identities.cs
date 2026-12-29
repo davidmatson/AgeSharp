@@ -253,7 +253,8 @@ public sealed class Identities : IReadOnlyList<IIdentity>, IDisposable
     /// Unwrapping the file key happens between reading the header and the payload, synchronously,
     /// and <paramref name="cancellationToken"/> does not interrupt it: a passphrase takes as long
     /// as the file asks for (see <see cref="Passphrase.MaxWorkFactor"/>), a plugin as long as it
-    /// needs, and a protected key waits for its own passphrase.
+    /// needs, unless <see cref="IPluginCallbacks.CancellationToken"/> cancels it, and a protected key
+    /// waits for its own passphrase.
     /// </remarks>
     /// <exception cref="NoIdentityMatchException">No identity opened any stanza. <see cref="NoIdentityMatchException.IsIncorrectPassphrase"/> says whether it is the file's passphrase that is wrong.</exception>
     /// <exception cref="AgeIncorrectPassphraseException">A protected key among the identities was given a wrong passphrase.</exception>
